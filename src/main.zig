@@ -1,33 +1,40 @@
+const std = @import("std");
 const raylib = @import("raylib");
+const Config = @import("config.zig").Config;
+const Player = @import("player.zig").Player;
+const world = @import("world.zig");
 
 pub fn main() !void {
-    const screen_width = 800;
-    const screen_height: i32 = 600;
+    const config = Config{};
 
-    raylib.initWindow(screen_width, screen_height, "Action RPG!");
+    raylib.initWindow(config.screen_width, config.screen_height, config.window_title);
     defer raylib.closeWindow();
-
-    raylib.setTargetFPS(60);
+    raylib.setTargetFPS(config.target_fps);
 
     const grass = try raylib.loadTexture("src/assets/images/GrassBackground.png");
     defer raylib.unloadTexture(grass);
     raylib.setTextureFilter(grass, .point);
 
-    const tile_w = grass.width;
-    const tile_h = grass.height;
+    const player_texture = try raylib.loadTexture("src/assets/images/Player.png");
+    defer raylib.unloadTexture(player_texture);
+    raylib.setTextureFilter(player_texture, .point);
+
+    var player = Player.init(400, 300);
 
     while (!raylib.windowShouldClose()) {
+        const velocity = player.update(config.screen_width, config.screen_height);
+        var velocity_text_buffer: [64]u8 = undefined;
+        const velocity_text = std.fmt.bufPrintZ(
+            &velocity_text_buffer,
+            "Velocidade: ({d:.1}, {d:.1})",
+            .{ velocity.x, velocity.y },
+        ) catch unreachable;
+
         raylib.beginDrawing();
         defer raylib.endDrawing();
-
         raylib.clearBackground(.black);
-
-        var y: i32 = 0;
-        while (y < screen_height) : (y += tile_h) {
-            var x: i32 = 0;
-            while (x < screen_width) : (x += tile_w) {
-                raylib.drawTexture(grass, x, y, .white);
-            }
-        }
+        world.drawTiledBackground(grass, config.screen_width, config.screen_height);
+        player.draw(player_texture);
+        raylib.drawText(velocity_text, 10, 10, 20, .white);
     }
 }
