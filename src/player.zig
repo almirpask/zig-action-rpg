@@ -26,8 +26,11 @@ const Direction = enum {
 };
 
 pub const Player = struct {
+    pub const max_health: usize = 3;
+
     const walk_frames = 6;
     const anim_fps: f32 = 10;
+    const invulnerability_duration: f32 = 1;
 
     position: raylib.Vector2,
     speed: f32 = 200,
@@ -36,6 +39,8 @@ pub const Player = struct {
     facing: Direction = .down,
     anim_frame: i32 = 0,
     anim_timer: f32 = 0,
+    health: usize = max_health,
+    invulnerability_timer: f32 = 0,
 
     pub fn init(x: f32, y: f32) Player {
         return .{
@@ -49,6 +54,11 @@ pub const Player = struct {
         screen_height: i32,
         colliders: []const raylib.Rectangle,
     ) raylib.Vector2 {
+        self.invulnerability_timer = @max(
+            0,
+            self.invulnerability_timer - raylib.getFrameTime(),
+        );
+
         var direction = raylib.Vector2{ .x = 0, .y = 0 };
 
         if (raylib.isKeyDown(.w) or raylib.isKeyDown(.up)) direction.y -= 1;
@@ -99,6 +109,17 @@ pub const Player = struct {
             .x = (self.position.x - previous_position.x) / frame_time,
             .y = (self.position.y - previous_position.y) / frame_time,
         };
+    }
+
+    pub fn takeDamage(self: *Player, damage: usize) void {
+        if (!self.isAlive() or self.invulnerability_timer > 0) return;
+
+        self.health -|= damage;
+        self.invulnerability_timer = invulnerability_duration;
+    }
+
+    pub fn isAlive(self: Player) bool {
+        return self.health > 0;
     }
 
     pub fn sortY(self: Player) f32 {

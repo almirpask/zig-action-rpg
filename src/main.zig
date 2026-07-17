@@ -35,6 +35,26 @@ fn sortRenderItems(items: []RenderItem) void {
     }
 }
 
+fn drawHealth(
+    player: Player,
+    full_heart: raylib.Texture2D,
+    empty_heart: raylib.Texture2D,
+    screen_width: i32,
+) void {
+    const spacing: i32 = 3;
+    const total_width = Player.max_health * @as(
+        usize,
+        @intCast(full_heart.width + spacing),
+    ) - spacing;
+    const start_x = screen_width - @as(i32, @intCast(total_width)) - 10;
+
+    for (0..Player.max_health) |index| {
+        const texture = if (index < player.health) full_heart else empty_heart;
+        const x = start_x + @as(i32, @intCast(index)) * (full_heart.width + spacing);
+        raylib.drawTexture(texture, x, 10, .white);
+    }
+}
+
 pub fn main() !void {
     const config = Config{};
 
@@ -65,6 +85,14 @@ pub fn main() !void {
     const small_shadow_texture = try raylib.loadTexture("src/assets/images/SmallShadow.png");
     defer raylib.unloadTexture(small_shadow_texture);
     raylib.setTextureFilter(small_shadow_texture, .point);
+
+    const full_heart_texture = try raylib.loadTexture("src/assets/images/HeartUIFull.png");
+    defer raylib.unloadTexture(full_heart_texture);
+    raylib.setTextureFilter(full_heart_texture, .point);
+
+    const empty_heart_texture = try raylib.loadTexture("src/assets/images/HeartUIEmpty.png");
+    defer raylib.unloadTexture(empty_heart_texture);
+    raylib.setTextureFilter(empty_heart_texture, .point);
 
     const brushes = [_]Brush{
         Brush.init(80, 100),
@@ -99,13 +127,19 @@ pub fn main() !void {
     var player = Player.init(400, 300);
 
     while (!raylib.windowShouldClose()) {
-        const velocity = player.update(
-            config.screen_width,
-            config.screen_height,
-            &colliders,
-        );
-        for (&bats) |*bat| {
-            bat.update(player.position);
+        var velocity = raylib.Vector2{ .x = 0, .y = 0 };
+        if (player.isAlive()) {
+            velocity = player.update(
+                config.screen_width,
+                config.screen_height,
+                &colliders,
+            );
+            for (&bats) |*bat| {
+                bat.update(player.position);
+                if (raylib.checkCollisionRecs(player.bounds(), bat.bounds())) {
+                    player.takeDamage(1);
+                }
+            }
         }
 
         var velocity_text_buffer: [64]u8 = undefined;
@@ -165,5 +199,24 @@ pub fn main() !void {
         }
 
         raylib.drawText(velocity_text, 10, 10, 20, .white);
+        drawHealth(
+            player,
+            full_heart_texture,
+            empty_heart_texture,
+            config.screen_width,
+        );
+
+        if (!player.isAlive()) {
+            const message = "VOCE MORREU";
+            const font_size = 32;
+            const message_width = raylib.measureText(message, font_size);
+            raylib.drawText(
+                message,
+                @divTrunc(config.screen_width - message_width, 2),
+                @divTrunc(config.screen_height - font_size, 2),
+                font_size,
+                .red,
+            );
+        }
     }
 }
