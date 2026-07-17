@@ -32,6 +32,24 @@ const Direction = enum {
             .right => 24,
         };
     }
+
+    fn rollStartFrame(self: Direction) i32 {
+        return switch (self) {
+            .right => 40,
+            .up => 45,
+            .left => 50,
+            .down => 55,
+        };
+    }
+
+    fn vector(self: Direction) raylib.Vector2 {
+        return switch (self) {
+            .down => .{ .x = 0, .y = 1 },
+            .up => .{ .x = 0, .y = -1 },
+            .left => .{ .x = -1, .y = 0 },
+            .right => .{ .x = 1, .y = 0 },
+        };
+    }
 };
 
 pub const Player = struct {
@@ -46,6 +64,11 @@ pub const Player = struct {
     const attack_cooldown: f32 = 0.45;
     const attack_reach: f32 = 24;
     const attack_width: f32 = 20;
+    const roll_frames = 5;
+    const roll_anim_fps: f32 = 15;
+    const roll_duration: f32 = roll_frames / roll_anim_fps;
+    const roll_cooldown: f32 = 0.6;
+    const roll_speed: f32 = 400;
 
     position: raylib.Vector2,
     speed: f32 = 200,
@@ -58,6 +81,9 @@ pub const Player = struct {
     invulnerability_timer: f32 = 0,
     attack_timer: f32 = 0,
     attack_cooldown_timer: f32 = 0,
+    roll_timer: f32 = 0,
+    roll_cooldown_timer: f32 = 0,
+    roll_direction: raylib.Vector2 = .{ .x = 0, .y = 1 },
 
     pub fn init(x: f32, y: f32) Player {
         return .{
@@ -81,26 +107,54 @@ pub const Player = struct {
             0,
             self.attack_cooldown_timer - frame_time,
         );
-
-        if (raylib.isKeyPressed(.space) and self.attack_cooldown_timer == 0) {
-            self.attack_timer = attack_duration;
-            self.attack_cooldown_timer = attack_cooldown;
-            self.anim_frame = 0;
-            self.anim_timer = 0;
-        }
+        self.roll_timer = @max(0, self.roll_timer - frame_time);
+        self.roll_cooldown_timer = @max(
+            0,
+            self.roll_cooldown_timer - frame_time,
+        );
 
         var direction = raylib.Vector2{ .x = 0, .y = 0 };
+        if (raylib.isKeyDown(.w) or raylib.isKeyDown(.up)) direction.y -= 1;
+        if (raylib.isKeyDown(.s) or raylib.isKeyDown(.down)) direction.y += 1;
+        if (raylib.isKeyDown(.a) or raylib.isKeyDown(.left)) direction.x -= 1;
+        if (raylib.isKeyDown(.d) or raylib.isKeyDown(.right)) direction.x += 1;
 
-        if (!self.isAttacking()) {
-            if (raylib.isKeyDown(.w) or raylib.isKeyDown(.up)) direction.y -= 1;
-            if (raylib.isKeyDown(.s) or raylib.isKeyDown(.down)) direction.y += 1;
-            if (raylib.isKeyDown(.a) or raylib.isKeyDown(.left)) direction.x -= 1;
-            if (raylib.isKeyDown(.d) or raylib.isKeyDown(.right)) direction.x += 1;
+        if (!self.isAttacking() and !self.isRolling()) {
+            if (Direction.fromMovement(direction)) |facing| {
+                self.facing = facing;
+            }
+
+            if ((raylib.isKeyPressed(.left_shift) or raylib.isKeyPressed(.right_shift)) and
+                self.roll_cooldown_timer == 0)
+            {
+                self.roll_timer = roll_duration;
+                self.roll_cooldown_timer = roll_cooldown;
+                self.roll_direction = self.facing.vector();
+                self.anim_frame = 0;
+                self.anim_timer = 0;
+            } else if (raylib.isKeyPressed(.space) and self.attack_cooldown_timer == 0) {
+                self.attack_timer = attack_duration;
+                self.attack_cooldown_timer = attack_cooldown;
+                self.anim_frame = 0;
+                self.anim_timer = 0;
+            }
+        }
+
+        if (self.isRolling()) {
+            direction = self.roll_direction;
+        } else if (self.isAttacking()) {
+            direction = .{ .x = 0, .y = 0 };
         }
 
         const is_moving = direction.x != 0 or direction.y != 0;
 
-        if (self.isAttacking()) {
+        if (self.isRolling()) {
+            self.anim_timer += frame_time;
+            if (self.anim_timer >= 1.0 / roll_anim_fps) {
+                self.anim_timer = 0;
+                self.anim_frame = @min(self.anim_frame + 1, roll_frames - 1);
+            }
+        } else if (self.isAttacking()) {
             self.anim_timer += frame_time;
             if (self.anim_timer >= 1.0 / attack_anim_fps) {
                 self.anim_timer = 0;
@@ -110,10 +164,6 @@ pub const Player = struct {
             const length = @sqrt(direction.x * direction.x + direction.y * direction.y);
             direction.x /= length;
             direction.y /= length;
-
-            if (Direction.fromMovement(direction)) |facing| {
-                self.facing = facing;
-            }
 
             self.anim_timer += frame_time;
             if (self.anim_timer >= 1.0 / anim_fps) {
@@ -129,13 +179,15 @@ pub const Player = struct {
         const max_x = @as(f32, @floatFromInt(screen_width)) - self.frame_width;
         const max_y = @as(f32, @floatFromInt(screen_height)) - self.frame_height;
 
-        self.position.x += direction.x * self.speed * frame_time;
+        const movement_speed = if (self.isRolling()) roll_speed else self.speed;
+
+        self.position.x += direction.x * movement_speed * frame_time;
         self.position.x = @max(0, @min(self.position.x, max_x));
         if (self.collidesWith(colliders)) {
             self.position.x = previous_position.x;
         }
 
-        self.position.y += direction.y * self.speed * frame_time;
+        self.position.y += direction.y * movement_speed * frame_time;
         self.position.y = @max(0, @min(self.position.y, max_y));
         if (self.collidesWith(colliders)) {
             self.position.y = previous_position.y;
@@ -161,6 +213,10 @@ pub const Player = struct {
 
     pub fn isAttacking(self: Player) bool {
         return self.attack_timer > 0;
+    }
+
+    pub fn isRolling(self: Player) bool {
+        return self.roll_timer > 0;
     }
 
     pub fn attackBounds(self: Player) ?raylib.Rectangle {
@@ -222,6 +278,9 @@ pub const Player = struct {
     }
 
     fn frameIndex(self: Player) i32 {
+        if (self.isRolling()) {
+            return self.facing.rollStartFrame() + self.anim_frame;
+        }
         if (self.isAttacking()) {
             return self.facing.attackStartFrame() + self.anim_frame;
         }

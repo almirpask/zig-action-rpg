@@ -256,7 +256,7 @@ pub fn main() !void {
         }
 
         raylib.drawText(velocity_text, 10, 10, 20, .white);
-        raylib.drawText("ESPACO: ATACAR", 10, 54, 16, .white);
+        raylib.drawText("ESPACO: ATACAR | SHIFT: ROLAR", 10, 54, 16, .white);
         drawHealth(
             player,
             full_heart_texture,
