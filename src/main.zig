@@ -70,6 +70,10 @@ pub fn main() !void {
     defer raylib.unloadTexture(brush_texture);
     raylib.setTextureFilter(brush_texture, .point);
 
+    const grass_effect_texture = try raylib.loadTexture("src/assets/images/GrassEffect.png");
+    defer raylib.unloadTexture(grass_effect_texture);
+    raylib.setTextureFilter(grass_effect_texture, .point);
+
     const player_texture = try raylib.loadTexture("src/assets/images/Player.png");
     defer raylib.unloadTexture(player_texture);
     raylib.setTextureFilter(player_texture, .point);
@@ -98,13 +102,21 @@ pub fn main() !void {
     defer raylib.unloadTexture(empty_heart_texture);
     raylib.setTextureFilter(empty_heart_texture, .point);
 
-    const brushes = [_]Brush{
+    var brushes = [_]Brush{
+        Brush.init(40, 300),
         Brush.init(80, 100),
+        Brush.init(150, 40),
         Brush.init(180, 450),
         Brush.init(280, 160),
+        Brush.init(240, 520),
+        Brush.init(380, 200),
+        Brush.init(440, 500),
         Brush.init(500, 100),
+        Brush.init(580, 40),
+        Brush.init(650, 150),
         Brush.init(620, 420),
         Brush.init(720, 220),
+        Brush.init(760, 360),
     };
 
     const trees = [_]Tree{
@@ -131,6 +143,10 @@ pub fn main() !void {
     var player = Player.init(400, 300);
 
     while (!raylib.windowShouldClose()) {
+        for (&brushes) |*brush| {
+            brush.update();
+        }
+
         var velocity = raylib.Vector2{ .x = 0, .y = 0 };
         if (player.isAlive()) {
             velocity = player.update(
@@ -139,6 +155,22 @@ pub fn main() !void {
                 &colliders,
             );
             const attack_bounds = player.attackBounds();
+            if (attack_bounds) |attack| {
+                for (&brushes, 0..) |*brush, index| {
+                    if (brush.isAlive() and
+                        raylib.checkCollisionRecs(attack, brush.bounds(brush_texture)))
+                    {
+                        brush.cut();
+                        colliders[index] = .{
+                            .x = -100,
+                            .y = -100,
+                            .width = 0,
+                            .height = 0,
+                        };
+                    }
+                }
+            }
+
             for (&bats) |*bat| {
                 bat.update(player.position);
                 if (!bat.isAlive()) continue;
@@ -168,7 +200,7 @@ pub fn main() !void {
         raylib.clearBackground(.black);
         world.drawTiledBackground(grass, config.screen_width, config.screen_height);
         for (brushes) |brush| {
-            brush.draw(brush_texture);
+            brush.draw(brush_texture, grass_effect_texture);
         }
 
         var render_items: [trees.len + bats.len + 1]RenderItem = undefined;
@@ -204,7 +236,9 @@ pub fn main() !void {
 
         if (config.debug_collisions) {
             for (brushes) |brush| {
-                raylib.drawRectangleLinesEx(brush.bounds(brush_texture), 2, .yellow);
+                if (brush.isAlive()) {
+                    raylib.drawRectangleLinesEx(brush.bounds(brush_texture), 2, .yellow);
+                }
             }
             for (trees) |tree| {
                 raylib.drawRectangleLinesEx(tree.bounds(tree_texture), 2, .green);
