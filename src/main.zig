@@ -3,6 +3,7 @@ const raylib = @import("raylib");
 const Brush = @import("brush.zig").Brush;
 const Config = @import("config.zig").Config;
 const Player = @import("player.zig").Player;
+const Tree = @import("tree.zig").Tree;
 const world = @import("world.zig");
 
 pub fn main() !void {
@@ -24,6 +25,10 @@ pub fn main() !void {
     defer raylib.unloadTexture(player_texture);
     raylib.setTextureFilter(player_texture, .point);
 
+    const tree_texture = try raylib.loadTexture("src/assets/images/Tree.png");
+    defer raylib.unloadTexture(tree_texture);
+    raylib.setTextureFilter(tree_texture, .point);
+
     const brushes = [_]Brush{
         Brush.init(80, 100),
         Brush.init(180, 450),
@@ -33,10 +38,29 @@ pub fn main() !void {
         Brush.init(720, 220),
     };
 
+    const trees = [_]Tree{
+        Tree.init(120, 180),
+        Tree.init(330, 80),
+        Tree.init(540, 260),
+        Tree.init(680, 480),
+    };
+
+    var colliders: [brushes.len + trees.len]raylib.Rectangle = undefined;
+    for (brushes, 0..) |brush, index| {
+        colliders[index] = brush.bounds(brush_texture);
+    }
+    for (trees, 0..) |tree, index| {
+        colliders[brushes.len + index] = tree.bounds(tree_texture);
+    }
+
     var player = Player.init(400, 300);
 
     while (!raylib.windowShouldClose()) {
-        const velocity = player.update(config.screen_width, config.screen_height);
+        const velocity = player.update(
+            config.screen_width,
+            config.screen_height,
+            &colliders,
+        );
         var velocity_text_buffer: [64]u8 = undefined;
         const velocity_text = std.fmt.bufPrintZ(
             &velocity_text_buffer,
@@ -51,7 +75,22 @@ pub fn main() !void {
         for (brushes) |brush| {
             brush.draw(brush_texture);
         }
+        for (trees) |tree| {
+            tree.draw(tree_texture);
+        }
         player.draw(player_texture);
+
+        if (config.debug_collisions) {
+            for (brushes) |brush| {
+                raylib.drawRectangleLinesEx(brush.bounds(brush_texture), 2, .yellow);
+            }
+            for (trees) |tree| {
+                raylib.drawRectangleLinesEx(tree.bounds(tree_texture), 2, .green);
+            }
+            raylib.drawRectangleLinesEx(player.bounds(), 2, .red);
+            raylib.drawText("COLISOES: ON", 10, 34, 16, .yellow);
+        }
+
         raylib.drawText(velocity_text, 10, 10, 20, .white);
     }
 }

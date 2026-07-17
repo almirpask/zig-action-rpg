@@ -43,7 +43,12 @@ pub const Player = struct {
         };
     }
 
-    pub fn update(self: *Player, screen_width: i32, screen_height: i32) raylib.Vector2 {
+    pub fn update(
+        self: *Player,
+        screen_width: i32,
+        screen_height: i32,
+        colliders: []const raylib.Rectangle,
+    ) raylib.Vector2 {
         var direction = raylib.Vector2{ .x = 0, .y = 0 };
 
         if (raylib.isKeyDown(.w) or raylib.isKeyDown(.up)) direction.y -= 1;
@@ -62,10 +67,6 @@ pub const Player = struct {
                 self.facing = facing;
             }
 
-            const delta = raylib.getFrameTime() * self.speed;
-            self.position.x += direction.x * delta;
-            self.position.y += direction.y * delta;
-
             self.anim_timer += raylib.getFrameTime();
             if (self.anim_timer >= 1.0 / anim_fps) {
                 self.anim_timer = 0;
@@ -76,15 +77,46 @@ pub const Player = struct {
             self.anim_timer = 0;
         }
 
+        const frame_time = raylib.getFrameTime();
+        const previous_position = self.position;
         const max_x = @as(f32, @floatFromInt(screen_width)) - self.frame_width;
         const max_y = @as(f32, @floatFromInt(screen_height)) - self.frame_height;
-        self.position.x = @max(0, @min(self.position.x, max_x));
-        self.position.y = @max(0, @min(self.position.y, max_y));
 
+        self.position.x += direction.x * self.speed * frame_time;
+        self.position.x = @max(0, @min(self.position.x, max_x));
+        if (self.collidesWith(colliders)) {
+            self.position.x = previous_position.x;
+        }
+
+        self.position.y += direction.y * self.speed * frame_time;
+        self.position.y = @max(0, @min(self.position.y, max_y));
+        if (self.collidesWith(colliders)) {
+            self.position.y = previous_position.y;
+        }
+
+        if (frame_time == 0) return .{ .x = 0, .y = 0 };
         return .{
-            .x = direction.x * self.speed,
-            .y = direction.y * self.speed,
+            .x = (self.position.x - previous_position.x) / frame_time,
+            .y = (self.position.y - previous_position.y) / frame_time,
         };
+    }
+
+    pub fn bounds(self: Player) raylib.Rectangle {
+        return .{
+            .x = self.position.x + self.frame_width / 2 - 5,
+            .y = self.position.y + self.frame_height / 2 + 6,
+            .width = 10,
+            .height = 5,
+        };
+    }
+
+    fn collidesWith(self: Player, colliders: []const raylib.Rectangle) bool {
+        for (colliders) |collider| {
+            if (raylib.checkCollisionRecs(self.bounds(), collider)) {
+                return true;
+            }
+        }
+        return false;
     }
 
     fn frameIndex(self: Player) i32 {
