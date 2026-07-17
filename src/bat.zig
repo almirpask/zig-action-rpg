@@ -14,6 +14,7 @@ pub const Bat = struct {
     frame_height: f32 = 24,
     anim_frame: i32 = 0,
     anim_timer: f32 = 0,
+    health: usize = 1,
 
     pub fn init(x: f32, y: f32) Bat {
         return .{
@@ -22,6 +23,8 @@ pub const Bat = struct {
     }
 
     pub fn update(self: *Bat, target: raylib.Vector2) void {
+        if (!self.isAlive()) return;
+
         const target_center = raylib.Vector2{
             .x = target.x + 32,
             .y = target.y + 32,
@@ -47,6 +50,14 @@ pub const Bat = struct {
             self.anim_timer = 0;
             self.anim_frame = @rem(self.anim_frame + 1, frame_count);
         }
+    }
+
+    pub fn takeDamage(self: *Bat, damage: usize) void {
+        self.health -|= damage;
+    }
+
+    pub fn isAlive(self: Bat) bool {
+        return self.health > 0;
     }
 
     pub fn sortY(self: Bat) f32 {
@@ -76,6 +87,8 @@ pub const Bat = struct {
         texture: raylib.Texture2D,
         shadow_texture: raylib.Texture2D,
     ) void {
+        if (!self.isAlive()) return;
+
         const shadow_position = raylib.Vector2{
             .x = self.position.x + shadow_offset.x,
             .y = self.position.y + shadow_offset.y,

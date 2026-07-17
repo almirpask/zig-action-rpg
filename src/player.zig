@@ -23,6 +23,15 @@ const Direction = enum {
             .right => 0,
         };
     }
+
+    fn attackStartFrame(self: Direction) i32 {
+        return switch (self) {
+            .down => 36,
+            .up => 28,
+            .left => 32,
+            .right => 24,
+        };
+    }
 };
 
 pub const Player = struct {
@@ -30,7 +39,13 @@ pub const Player = struct {
 
     const walk_frames = 6;
     const anim_fps: f32 = 10;
+    const attack_frames = 4;
+    const attack_anim_fps: f32 = 15;
     const invulnerability_duration: f32 = 1;
+    const attack_duration: f32 = attack_frames / attack_anim_fps;
+    const attack_cooldown: f32 = 0.45;
+    const attack_reach: f32 = 24;
+    const attack_width: f32 = 20;
 
     position: raylib.Vector2,
     speed: f32 = 200,
@@ -41,6 +56,8 @@ pub const Player = struct {
     anim_timer: f32 = 0,
     health: usize = max_health,
     invulnerability_timer: f32 = 0,
+    attack_timer: f32 = 0,
+    attack_cooldown_timer: f32 = 0,
 
     pub fn init(x: f32, y: f32) Player {
         return .{
@@ -54,21 +71,42 @@ pub const Player = struct {
         screen_height: i32,
         colliders: []const raylib.Rectangle,
     ) raylib.Vector2 {
+        const frame_time = raylib.getFrameTime();
         self.invulnerability_timer = @max(
             0,
-            self.invulnerability_timer - raylib.getFrameTime(),
+            self.invulnerability_timer - frame_time,
         );
+        self.attack_timer = @max(0, self.attack_timer - frame_time);
+        self.attack_cooldown_timer = @max(
+            0,
+            self.attack_cooldown_timer - frame_time,
+        );
+
+        if (raylib.isKeyPressed(.space) and self.attack_cooldown_timer == 0) {
+            self.attack_timer = attack_duration;
+            self.attack_cooldown_timer = attack_cooldown;
+            self.anim_frame = 0;
+            self.anim_timer = 0;
+        }
 
         var direction = raylib.Vector2{ .x = 0, .y = 0 };
 
-        if (raylib.isKeyDown(.w) or raylib.isKeyDown(.up)) direction.y -= 1;
-        if (raylib.isKeyDown(.s) or raylib.isKeyDown(.down)) direction.y += 1;
-        if (raylib.isKeyDown(.a) or raylib.isKeyDown(.left)) direction.x -= 1;
-        if (raylib.isKeyDown(.d) or raylib.isKeyDown(.right)) direction.x += 1;
+        if (!self.isAttacking()) {
+            if (raylib.isKeyDown(.w) or raylib.isKeyDown(.up)) direction.y -= 1;
+            if (raylib.isKeyDown(.s) or raylib.isKeyDown(.down)) direction.y += 1;
+            if (raylib.isKeyDown(.a) or raylib.isKeyDown(.left)) direction.x -= 1;
+            if (raylib.isKeyDown(.d) or raylib.isKeyDown(.right)) direction.x += 1;
+        }
 
         const is_moving = direction.x != 0 or direction.y != 0;
 
-        if (is_moving) {
+        if (self.isAttacking()) {
+            self.anim_timer += frame_time;
+            if (self.anim_timer >= 1.0 / attack_anim_fps) {
+                self.anim_timer = 0;
+                self.anim_frame = @min(self.anim_frame + 1, attack_frames - 1);
+            }
+        } else if (is_moving) {
             const length = @sqrt(direction.x * direction.x + direction.y * direction.y);
             direction.x /= length;
             direction.y /= length;
@@ -77,7 +115,7 @@ pub const Player = struct {
                 self.facing = facing;
             }
 
-            self.anim_timer += raylib.getFrameTime();
+            self.anim_timer += frame_time;
             if (self.anim_timer >= 1.0 / anim_fps) {
                 self.anim_timer = 0;
                 self.anim_frame = @rem(self.anim_frame + 1, walk_frames);
@@ -87,7 +125,6 @@ pub const Player = struct {
             self.anim_timer = 0;
         }
 
-        const frame_time = raylib.getFrameTime();
         const previous_position = self.position;
         const max_x = @as(f32, @floatFromInt(screen_width)) - self.frame_width;
         const max_y = @as(f32, @floatFromInt(screen_height)) - self.frame_height;
@@ -122,6 +159,45 @@ pub const Player = struct {
         return self.health > 0;
     }
 
+    pub fn isAttacking(self: Player) bool {
+        return self.attack_timer > 0;
+    }
+
+    pub fn attackBounds(self: Player) ?raylib.Rectangle {
+        if (!self.isAttacking()) return null;
+
+        const collider = self.bounds();
+        const center_x = collider.x + collider.width / 2;
+        const center_y = collider.y + collider.height / 2;
+
+        return switch (self.facing) {
+            .down => .{
+                .x = center_x - attack_width / 2,
+                .y = collider.y + collider.height,
+                .width = attack_width,
+                .height = attack_reach,
+            },
+            .up => .{
+                .x = center_x - attack_width / 2,
+                .y = collider.y - attack_reach,
+                .width = attack_width,
+                .height = attack_reach,
+            },
+            .left => .{
+                .x = collider.x - attack_reach,
+                .y = center_y - attack_width / 2,
+                .width = attack_reach,
+                .height = attack_width,
+            },
+            .right => .{
+                .x = collider.x + collider.width,
+                .y = center_y - attack_width / 2,
+                .width = attack_reach,
+                .height = attack_width,
+            },
+        };
+    }
+
     pub fn sortY(self: Player) f32 {
         const collider = self.bounds();
         return collider.y + collider.height;
@@ -146,6 +222,9 @@ pub const Player = struct {
     }
 
     fn frameIndex(self: Player) i32 {
+        if (self.isAttacking()) {
+            return self.facing.attackStartFrame() + self.anim_frame;
+        }
         return self.facing.walkStartFrame() + self.anim_frame;
     }
 

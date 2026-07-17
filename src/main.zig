@@ -134,8 +134,18 @@ pub fn main() !void {
                 config.screen_height,
                 &colliders,
             );
+            const attack_bounds = player.attackBounds();
             for (&bats) |*bat| {
+                if (!bat.isAlive()) continue;
+
                 bat.update(player.position);
+                if (attack_bounds) |attack| {
+                    if (raylib.checkCollisionRecs(attack, bat.bounds())) {
+                        bat.takeDamage(1);
+                    }
+                }
+                if (!bat.isAlive()) continue;
+
                 if (raylib.checkCollisionRecs(player.bounds(), bat.bounds())) {
                     player.takeDamage(1);
                 }
@@ -192,13 +202,19 @@ pub fn main() !void {
                 raylib.drawRectangleLinesEx(tree.bounds(tree_texture), 2, .green);
             }
             for (bats) |bat| {
-                raylib.drawRectangleLinesEx(bat.bounds(), 2, .purple);
+                if (bat.isAlive()) {
+                    raylib.drawRectangleLinesEx(bat.bounds(), 2, .purple);
+                }
+            }
+            if (player.attackBounds()) |attack| {
+                raylib.drawRectangleLinesEx(attack, 2, .orange);
             }
             raylib.drawRectangleLinesEx(player.bounds(), 2, .red);
             raylib.drawText("COLISOES: ON", 10, 34, 16, .yellow);
         }
 
         raylib.drawText(velocity_text, 10, 10, 20, .white);
+        raylib.drawText("ESPACO: ATACAR", 10, 54, 16, .white);
         drawHealth(
             player,
             full_heart_texture,
