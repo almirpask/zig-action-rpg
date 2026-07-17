@@ -82,6 +82,10 @@ pub fn main() !void {
     defer raylib.unloadTexture(bat_texture);
     raylib.setTextureFilter(bat_texture, .point);
 
+    const hit_effect_texture = try raylib.loadTexture("src/assets/images/HitEffect.png");
+    defer raylib.unloadTexture(hit_effect_texture);
+    raylib.setTextureFilter(hit_effect_texture, .point);
+
     const small_shadow_texture = try raylib.loadTexture("src/assets/images/SmallShadow.png");
     defer raylib.unloadTexture(small_shadow_texture);
     raylib.setTextureFilter(small_shadow_texture, .point);
@@ -136,9 +140,9 @@ pub fn main() !void {
             );
             const attack_bounds = player.attackBounds();
             for (&bats) |*bat| {
+                bat.update(player.position);
                 if (!bat.isAlive()) continue;
 
-                bat.update(player.position);
                 if (attack_bounds) |attack| {
                     if (raylib.checkCollisionRecs(attack, bat.bounds())) {
                         bat.takeDamage(1);
@@ -188,7 +192,11 @@ pub fn main() !void {
 
         for (render_items) |item| {
             switch (item.renderable) {
-                .bat => |index| bats[index].draw(bat_texture, small_shadow_texture),
+                .bat => |index| bats[index].draw(
+                    bat_texture,
+                    small_shadow_texture,
+                    hit_effect_texture,
+                ),
                 .player => player.draw(player_texture),
                 .tree => |index| trees[index].draw(tree_texture),
             }
