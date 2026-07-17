@@ -1,5 +1,6 @@
 const std = @import("std");
 const raylib = @import("raylib");
+const Bat = @import("bat.zig").Bat;
 const Brush = @import("brush.zig").Brush;
 const Config = @import("config.zig").Config;
 const Player = @import("player.zig").Player;
@@ -7,6 +8,7 @@ const Tree = @import("tree.zig").Tree;
 const world = @import("world.zig");
 
 const Renderable = union(enum) {
+    bat: usize,
     player,
     tree: usize,
 };
@@ -56,6 +58,14 @@ pub fn main() !void {
     defer raylib.unloadTexture(tree_texture);
     raylib.setTextureFilter(tree_texture, .point);
 
+    const bat_texture = try raylib.loadTexture("src/assets/images/Bat.png");
+    defer raylib.unloadTexture(bat_texture);
+    raylib.setTextureFilter(bat_texture, .point);
+
+    const small_shadow_texture = try raylib.loadTexture("src/assets/images/SmallShadow.png");
+    defer raylib.unloadTexture(small_shadow_texture);
+    raylib.setTextureFilter(small_shadow_texture, .point);
+
     const brushes = [_]Brush{
         Brush.init(80, 100),
         Brush.init(180, 450),
@@ -70,6 +80,12 @@ pub fn main() !void {
         Tree.init(330, 80),
         Tree.init(540, 260),
         Tree.init(680, 480),
+    };
+
+    var bats = [_]Bat{
+        Bat.init(60, 60),
+        Bat.init(720, 80),
+        Bat.init(700, 520),
     };
 
     var colliders: [brushes.len + trees.len]raylib.Rectangle = undefined;
@@ -88,6 +104,10 @@ pub fn main() !void {
             config.screen_height,
             &colliders,
         );
+        for (&bats) |*bat| {
+            bat.update(player.position);
+        }
+
         var velocity_text_buffer: [64]u8 = undefined;
         const velocity_text = std.fmt.bufPrintZ(
             &velocity_text_buffer,
@@ -103,14 +123,20 @@ pub fn main() !void {
             brush.draw(brush_texture);
         }
 
-        var render_items: [trees.len + 1]RenderItem = undefined;
+        var render_items: [trees.len + bats.len + 1]RenderItem = undefined;
         for (trees, 0..) |tree, index| {
             render_items[index] = .{
                 .sort_y = tree.sortY(tree_texture),
                 .renderable = .{ .tree = index },
             };
         }
-        render_items[trees.len] = .{
+        for (bats, 0..) |bat, index| {
+            render_items[trees.len + index] = .{
+                .sort_y = bat.sortY(),
+                .renderable = .{ .bat = index },
+            };
+        }
+        render_items[trees.len + bats.len] = .{
             .sort_y = player.sortY(),
             .renderable = .player,
         };
@@ -118,6 +144,7 @@ pub fn main() !void {
 
         for (render_items) |item| {
             switch (item.renderable) {
+                .bat => |index| bats[index].draw(bat_texture, small_shadow_texture),
                 .player => player.draw(player_texture),
                 .tree => |index| trees[index].draw(tree_texture),
             }
@@ -129,6 +156,9 @@ pub fn main() !void {
             }
             for (trees) |tree| {
                 raylib.drawRectangleLinesEx(tree.bounds(tree_texture), 2, .green);
+            }
+            for (bats) |bat| {
+                raylib.drawRectangleLinesEx(bat.bounds(), 2, .purple);
             }
             raylib.drawRectangleLinesEx(player.bounds(), 2, .red);
             raylib.drawText("COLISOES: ON", 10, 34, 16, .yellow);
