@@ -101,6 +101,11 @@ pub const Player = struct {
         };
     }
 
+    pub fn sortY(self: Player) f32 {
+        const collider = self.bounds();
+        return collider.y + collider.height;
+    }
+
     pub fn bounds(self: Player) raylib.Rectangle {
         return .{
             .x = self.position.x + self.frame_width / 2 - 5,

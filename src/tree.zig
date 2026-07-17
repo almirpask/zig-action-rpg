@@ -9,6 +9,10 @@ pub const Tree = struct {
         };
     }
 
+    pub fn sortY(self: Tree, texture: raylib.Texture2D) f32 {
+        return self.bounds(texture).y;
+    }
+
     pub fn bounds(self: Tree, texture: raylib.Texture2D) raylib.Rectangle {
         const width: f32 = @floatFromInt(texture.width);
         const height: f32 = @floatFromInt(texture.height);

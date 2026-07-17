@@ -6,6 +6,33 @@ const Player = @import("player.zig").Player;
 const Tree = @import("tree.zig").Tree;
 const world = @import("world.zig");
 
+const Renderable = union(enum) {
+    player,
+    tree: usize,
+};
+
+const RenderItem = struct {
+    sort_y: f32,
+    renderable: Renderable,
+};
+
+fn sortRenderItems(items: []RenderItem) void {
+    var index: usize = 1;
+    while (index < items.len) : (index += 1) {
+        const item = items[index];
+        var insertion_index = index;
+
+        while (insertion_index > 0 and
+            items[insertion_index - 1].sort_y > item.sort_y)
+        {
+            items[insertion_index] = items[insertion_index - 1];
+            insertion_index -= 1;
+        }
+
+        items[insertion_index] = item;
+    }
+}
+
 pub fn main() !void {
     const config = Config{};
 
@@ -75,10 +102,26 @@ pub fn main() !void {
         for (brushes) |brush| {
             brush.draw(brush_texture);
         }
-        for (trees) |tree| {
-            tree.draw(tree_texture);
+
+        var render_items: [trees.len + 1]RenderItem = undefined;
+        for (trees, 0..) |tree, index| {
+            render_items[index] = .{
+                .sort_y = tree.sortY(tree_texture),
+                .renderable = .{ .tree = index },
+            };
         }
-        player.draw(player_texture);
+        render_items[trees.len] = .{
+            .sort_y = player.sortY(),
+            .renderable = .player,
+        };
+        sortRenderItems(&render_items);
+
+        for (render_items) |item| {
+            switch (item.renderable) {
+                .player => player.draw(player_texture),
+                .tree => |index| trees[index].draw(tree_texture),
+            }
+        }
 
         if (config.debug_collisions) {
             for (brushes) |brush| {
